@@ -160,12 +160,27 @@ oval(denim,0,.86,0,.235,.17,.16);capsule(.083,.10,skin,0,1.49,0,player);
 const head=new T.Group();head.position.set(0,1.76,0);player.add(head);
 const face=oval(skin,0,0,-.015,.247,.302,.229,head);
 const pa=face.geometry.attributes.position;for(let i=0;i<pa.count;i++){const y=pa.getY(i);if(y<-.12)pa.setX(i,pa.getX(i)*(1+.24*y));}pa.needsUpdate=true;face.geometry.computeVertexNormals();
-oval(hair,0,.075,.105,.268,.30,.22,head);
+// Sculpted anime hair cap and tapered volumetric locks.
 const hairBack=new T.Group();head.add(hairBack);
-for(let i=0;i<9;i++){const x=(i-4)*.052;const strand=oval(i%3===0?hairLight:hair,x,-.36,.16,.085,.48+(.03*(i%3)),.105,hairBack);strand.rotation.z=x*.22;}
+const hairBase=mat(0x17151e),hairMid=mat(0x24212d),hairShine=mat(0x393442);
+function hairLock(points,width,depth,material,parent=head){
+ const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
+ const verts=[],indices=[],steps=24,sides=10;
+ for(let j=0;j<=steps;j++){const t=j/steps,p=path.getPoint(t),dir=path.getTangent(t);const side=new T.Vector3(dir.y,-dir.x,0).normalize();if(side.lengthSq()<.01)side.set(1,0,0);
+ const taper=Math.max(.018,Math.pow(Math.sin(Math.PI*(.18+.82*t)),.65));
+ for(let k=0;k<sides;k++){const q=k/sides*Math.PI*2;verts.push(p.x+side.x*Math.cos(q)*width*taper,p.y+side.y*Math.cos(q)*width*taper,p.z+Math.sin(q)*depth*taper);}
+ if(j<steps)for(let k=0;k<sides;k++){const u=j*sides+k,v=j*sides+(k+1)%sides;indices.push(u,v,u+sides,v,v+sides,u+sides);}
+ }
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.setIndex(indices);g.computeVertexNormals();return mesh(g,material,0,0,0,parent);
+}
+oval(hairBase,0,.095,.075,.282,.275,.245,head);
+oval(hairBase,0,.205,-.025,.253,.14,.225,head);
+oval(hairBase,0,-.34,.155,.265,.48,.15,hairBack);
+for(let i=0;i<7;i++){const x=(i-3)*.071;hairLock([[x,.12,.19],[x*1.2,-.22,.24],[x*1.22,-.53,.20],[x*1.1+.035,-.91+(i%3)*.055,.12]],.075,.065,i%3===0?hairMid:hairBase,hairBack);}
+for(const s of [-1,1]){hairLock([[s*.19,.20,-.02],[s*.275,-.05,-.025],[s*.265,-.38,-.045],[s*.21,-.66,-.085]],.095,.075,hairBase,hairBack);hairLock([[s*.22,.14,-.07],[s*.29,-.12,-.075],[s*.27,-.43,-.09],[s*.23,-.75,-.04]],.047,.036,hairMid,hairBack);}
 for(const s of [-1,1]){
  oval(skin,s*.236,-.018,.015,.042,.065,.035,head);
- const lock=oval(hair,s*.222,-.22,.025,.07,.37,.085,head);lock.rotation.z=s*.09;
+
  const e=oval(white,s*.098,.025,-.211,.075,.037,.025,head);e.rotation.z=s*.12;
  oval(eye,s*.096,.025,-.233,.036,.035,.014,head);oval(liner,s*.096,.025,-.245,.019,.027,.008,head);
  oval(white,s*.096-.011,.037,-.253,.009,.009,.004,head);
@@ -175,10 +190,11 @@ for(const s of [-1,1]){
 oval(skin,0,-.045,-.232,.031,.052,.042,head);
 oval(mat(0xb87572),0,-.139,-.213,.055,.014,.013,head);
 curve([[-.047,-.139,-.219],[0,-.143,-.229],[.047,-.139,-.219]],.004,mat(0x85534f),head);
-// Side-swept fringe built from tapered curved ribbons over the forehead.
-for(let i=0;i<7;i++){
- const g=new T.BufferGeometry(),verts=[],idx=[];for(let j=0;j<=20;j++){const t=j/20;const x=.115-.33*t+i*.016*(1-t),y=.274-.28*t*t+i*.006,z=-.095-.135*Math.sin(t*Math.PI*.8);const w=.041*Math.sin(Math.PI*(.08+.92*t))+.002;verts.push(x-w,y,z,x+w,y+.025*(1-t),z+.012);if(j<20){const k=j*2;idx.push(k,k+1,k+2,k+1,k+3,k+2)}}g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();mesh(g,mat(i%3===0?0x33313c:0x181820,{side:T.DoubleSide}),0,0,0,head);
-}
+// Broad overlapping bangs follow the forehead surface, not a flat ribbon.
+for(let i=0;i<5;i++){const off=i*.034;hairLock([[.105+off*.35,.302,-.085],[.015+off,.254,-.196],[-.12+off*.55,.173,-.252],[-.25+off*.28,.015+off*.32,-.208]],.067,.035,i===2?hairMid:hairBase);}
+hairLock([[.14,.29,-.09],[.21,.21,-.17],[.265,.08,-.17],[.277,-.12,-.10]],.074,.045,hairBase);
+hairLock([[.105,.31,-.105],[.025,.273,-.227],[-.10,.20,-.277],[-.205,.10,-.239]],.012,.009,hairShine);
+hairLock([[.16,.30,-.10],[.23,.20,-.19],[.267,.04,-.203]],.009,.008,hairShine);
 for(const s of [-1,1]){const strap=box(.055,.42,.025,denim,s*.145,1.23,-.127,player);strap.rotation.z=s*.12;box(.065,.055,.032,gold,s*.145,1.18,-.145,player)}
 const limbs=[];for(const s of [-1,1]){const leg=new T.Group();leg.position.set(s*.125,.85,0);player.add(leg);capsule(.105,.25,denim,0,-.18,0,leg);capsule(.075,.29,skin,0,-.53,0,leg);capsule(.085,.13,shoe,0,-.66,0,leg);oval(shoe,0,-.76,-.065,.11,.09,.19,leg);const arm=new T.Group();arm.position.set(s*.25,1.36,0);player.add(arm);capsule(.077,.21,skin,0,-.14,0,arm);capsule(.06,.20,skin,0,-.36,0,arm);oval(skin,0,-.50,0,.065,.09,.045,arm);arm.rotation.z=s*.12;limbs.push({leg,arm,s})}
 let yaw=0,pitch=.22;const keys=new Set();let dragging=false;renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;renderer.domElement.setPointerCapture(e.pointerId);if(e.pointerType==='mouse')renderer.domElement.requestPointerLock?.()});renderer.domElement.addEventListener('pointerup',()=>dragging=false);document.addEventListener('mousemove',e=>{if(document.pointerLockElement||dragging){yaw-=e.movementX*.0025;pitch=T.MathUtils.clamp(pitch+e.movementY*.002,-.12,.85)}});document.addEventListener('keydown',e=>{if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code)});document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>keys.clear());
