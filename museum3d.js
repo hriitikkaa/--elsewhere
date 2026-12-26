@@ -4,20 +4,56 @@ import {RenderPass} from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/js
 import {UnrealBloomPass} from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/OutputPass.js';
 const scene=new T.Scene();scene.background=new T.Color(0x393238);scene.fog=new T.FogExp2(0x393238,.012);
-const renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;document.body.prepend(renderer.domElement);
+const renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.98;document.body.prepend(renderer.domElement);
 const camera=new T.PerspectiveCamera(65,innerWidth/innerHeight,.1,150);
 const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));composer.addPass(new UnrealBloomPass(new T.Vector2(innerWidth,innerHeight),.85,.55,.95));composer.addPass(new OutputPass());
 let seed=123;const rnd=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296};
-function texture(kind){const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');x.fillStyle=kind==='wood'?'#936745':'#c5b7a4';x.fillRect(0,0,512,512);if(kind==='wood'){for(let j=0;j<16;j++){for(let i=0;i<8;i++){const a=64*i+(j%2)*32,b=j*32;x.fillStyle=['#a87950','#91613d','#b4865d','#805535'][Math.floor(rnd()*4)];x.fillRect(a,b,63,31);for(let k=0;k<18;k++){x.strokeStyle='rgba(48,24,10,.13)';x.beginPath();x.moveTo(a,b+rnd()*31);x.lineTo(a+64,b+rnd()*31);x.stroke()}}}}else{for(let i=0;i<100;i++){x.strokeStyle='rgba(78,65,60,.09)';x.beginPath();x.moveTo(rnd()*512,0);x.bezierCurveTo(rnd()*512,150,rnd()*512,350,rnd()*512,512);x.stroke()}}const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=renderer.capabilities.getMaxAnisotropy();return t}
-const wood=texture('wood');wood.repeat.set(5,18);const marble=texture('marble');
+// Seamless procedural surface maps, with independent linear relief and roughness.
+function surface(kind){
+ const N=512,canvas=()=>{const c=document.createElement('canvas');c.width=c.height=N;return c},al=canvas(),height=canvas(),rough=canvas();
+ const a=al.getContext('2d'),h=height.getContext('2d'),r=rough.getContext('2d'),A=a.createImageData(N,N),H=h.createImageData(N,N),R=r.createImageData(N,N);
+ const tau=Math.PI*2,cl=v=>Math.max(0,Math.min(255,v));
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+ const u=x/N,v=y/N,noise=(rnd()-.5)*10,cloud=Math.sin(tau*(u*3+v*2))*.5+Math.sin(tau*(u*7-v*5))*.25+Math.sin(tau*(u*13+v*9))*.12;
+ let rgb,bump,rv;
+ if(kind==='wood'){
+ const row=Math.floor(v*16),flip=row%2,along=flip?u:v,across=flip?v:u;
+ const grain=Math.sin(tau*(across*94+Math.sin(along*tau*3)*.7+cloud*.4))+Math.sin(tau*(across*173+cloud*.6))*.35;
+ const seam=Math.min((v*16)%1,1-(v*16)%1)<.027||Math.min((u*4+row*.5)%1,1-(u*4+row*.5)%1)<.009;
+ const shade=grain*6+Math.sin(row*9.1+Math.floor(u*4+row*.5)*5.4)*12+noise;
+ rgb=seam?[65,43,29]:[157+shade,111+shade,73+shade];bump=seam?65:145+grain*13;rv=seam?175:100+grain*12;
+ }else if(kind==='marble'){
+ const phase=tau*(u*2+v*3)+cloud*3.2+Math.sin(tau*v*2)*1.7;
+ const vein=Math.pow(1-Math.abs(Math.sin(phase)),17),fine=Math.pow(1-Math.abs(Math.sin(phase*2+cloud)),24);
+ const shade=cloud*15-vein*65-fine*15+noise*.4;
+ rgb=[220+shade,211+shade,195+shade];bump=145+cloud*7+noise*.5;rv=85+vein*25+noise;
+ }else if(kind==='gold'){
+ const patina=Math.max(0,cloud+.12)*40;rgb=[192-patina+noise,145-patina+noise,75-patina*.7+noise];bump=130+cloud*18+noise;rv=105+patina;
+ }else{
+ const motif=Math.pow(Math.abs(Math.sin(tau*u*8)*Math.sin(tau*v*8)),5),shade=cloud*9+noise+motif*8;
+ rgb=[218+shade,210+shade,193+shade];bump=130+motif*30+noise*1.4;rv=200+noise;
+ }
+ const i=(y*N+x)*4;for(let k=0;k<3;k++){A.data[i+k]=cl(rgb[k]);H.data[i+k]=cl(bump);R.data[i+k]=cl(rv)}A.data[i+3]=H.data[i+3]=R.data[i+3]=255;
+ }a.putImageData(A,0,0);h.putImageData(H,0,0);r.putImageData(R,0,0);
+ function tex(c,srgb){const t=new T.CanvasTexture(c);if(srgb)t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
+ return {map:tex(al,true),bumpMap:tex(height,false),roughnessMap:tex(rough,false)};
+}
+const wood=surface('wood'),marble=surface('marble'),plaster=surface('plaster'),gilding=surface('gold');
+for(const t of Object.values(wood))t.repeat.set(5,18);
 const mat=(color,opts={})=>new T.MeshStandardMaterial({color,roughness:.72,...opts});
-const wall=mat(0xb6a08a),stone=mat(0xd8c8b3,{map:marble}),gold=mat(0xb48a43,{metalness:.65,roughness:.35}),dark=mat(0x49392f),floor=mat(0xffffff,{map:wood,roughness:.43});
+const wall=mat(0xb6a08a,{...plaster,bumpScale:.035}),stone=mat(0xffffff,{...marble,bumpScale:.018,roughness:.85}),gold=mat(0xffffff,{...gilding,metalness:.7,roughness:.85,bumpScale:.025}),dark=mat(0x49392f,{...plaster,bumpScale:.02}),floor=mat(0xffffff,{...wood,roughness:.9,bumpScale:.035});
+// A small procedural studio environment supplies subtle reflections to polished stone and gilding.
+const envScene=new T.Scene();envScene.background=new T.Color(0x26232a);
+for(const [x,y,z,w,h,col] of [[0,8,0,12,5,0x889ab7],[-7,3,0,4,10,0xc49a68],[7,3,0,4,10,0x80684b]]){
+ const p=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:col,side:T.DoubleSide}));p.position.set(x,y,z);p.lookAt(0,0,0);envScene.add(p);
+}
+const pmrem=new T.PMREMGenerator(renderer);const envTarget=pmrem.fromScene(envScene,.12);scene.environment=envTarget.texture;scene.environmentIntensity=.38;pmrem.dispose();
 function mesh(g,m,x,y,z,parent=scene){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
 const box=(w,h,d,m,x,y,z,p)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z,p);
 box(18,.25,76,floor,0,-.13,0);for(const s of [-1,1]){box(.5,8,76,wall,s*9,4,0);box(.7,.65,76,stone,s*8.7,.33,0);box(.8,.3,76,gold,s*8.6,6.4,0);box(.8,.6,76,stone,s*8.6,6.9,0)}for(const z of [-38,38])box(18,8,.5,wall,0,4,z);
-const hemi=new T.HemisphereLight(0xe5e7ff,0x7c5944,1.35);scene.add(hemi);
-const sun=new T.DirectionalLight(0xffe6c6,1.65);sun.position.set(-3,13,8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-15,right:15,top:22,bottom:-22,far:60});scene.add(sun,sun.target);
-const glass=new T.MeshStandardMaterial({color:0xdce8f1,emissive:0x9fb8d2,emissiveIntensity:.45,roughness:.28,side:T.DoubleSide});
+const hemi=new T.HemisphereLight(0xb9c8e4,0x705039,.82);scene.add(hemi);
+const sun=new T.DirectionalLight(0xffe6c6,.92);sun.position.set(-3,13,8);sun.castShadow=true;sun.shadow.bias=-.0003;sun.shadow.normalBias=.035;sun.shadow.radius=3;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-15,right:15,top:22,bottom:-22,far:60});scene.add(sun,sun.target);
+const glass=new T.MeshStandardMaterial({color:0x8b9cb5,emissive:0x687b9e,emissiveIntensity:.18,roughness:.28,side:T.DoubleSide});
 for(let z=-34;z<=14;z+=4){const roof=mesh(new T.CylinderGeometry(9,9,4,48,1,true,0,Math.PI),glass,0,6.8,z);roof.rotation.z=Math.PI/2;roof.rotation.y=Math.PI/2;/* separate curved ribs below provide the visible vault */scene.remove(roof);roof.geometry.dispose();for(let i=0;i<24;i++){const a=i*Math.PI/24,b=(i+1)*Math.PI/24;const p=new T.Vector3(8.8*Math.cos(a),6.8+3.8*Math.sin(a),z),q=new T.Vector3(8.8*Math.cos(b),6.8+3.8*Math.sin(b),z);const rib=mesh(new T.CylinderGeometry(.07,.07,p.distanceTo(q),6),stone,0,0,0);rib.position.copy(p).add(q).multiplyScalar(.5);rib.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),q.sub(p).normalize());const panel=box(p.distanceTo(q)+.1,.06,3.95,glass,8.8*Math.cos((a+b)/2),6.8+3.8*Math.sin((a+b)/2),z+2);panel.rotation.z=Math.atan2(3.8*(Math.sin(b)-Math.sin(a)),8.8*(Math.cos(b)-Math.cos(a)))}}
 for(let z=-30;z<=30;z+=12){for(const s of [-1,1]){const x=s*7.65;box(1.45,.32,1.45,stone,x,.16,z);box(1.2,.28,1.2,gold,x,.46,z);mesh(new T.CylinderGeometry(.43,.58,5.8,24),stone,x,3.5,z);box(1.35,.45,1.35,stone,x,6.55,z);for(let i=0;i<12;i++){const a=i*Math.PI/6;mesh(new T.CylinderGeometry(.035,.035,5.5,5),dark,x+.46*Math.cos(a),3.45,z+.46*Math.sin(a))}}const arch=mesh(new T.TorusGeometry(7.65,.35,10,64,Math.PI),stone,0,6.5,z);arch.scale.y=.46}
 const paintings=['https://upload.wikimedia.org/wikipedia/commons/6/6a/Mona_Lisa.jpg','https://upload.wikimedia.org/wikipedia/commons/e/ea/Van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg'];const loader=new T.TextureLoader();loader.setCrossOrigin('anonymous');
@@ -26,7 +62,7 @@ for(const s of [-1,1])for(let z=-34;z<=34;z+=5.7){const group=new T.Group();scen
 for(const z of [-18,0,18]){box(3,.22,1.2,dark,0,.65,z);for(const x of [-1.1,1.1])box(.22,.65,.85,stone,x,.325,z)}
 
 /* Architectural zoning: entrance rotunda, sculpture court, painting salon. */
-const ivory=mat(0xe4d4b9),olive=mat(0x62654c),bronze=mat(0x60472c,{metalness:.6}),red=mat(0x775044),warm=new T.MeshBasicMaterial({color:0xffd8a0});
+const ivory=mat(0xe4d4b9,{...marble,bumpScale:.018}),olive=mat(0x62654c,{...plaster,bumpScale:.045}),bronze=mat(0x60472c,{metalness:.6}),red=mat(0x775044,{...plaster,bumpScale:.035}),warm=new T.MeshBasicMaterial({color:0xffd8a0});
 function trim(w,h,d,x,y,z){box(w,h,d,gold,x,y,z)}
 function spot(x,y,z,tx,ty,tz,power=85){const l=new T.SpotLight(0xffd9a1,power,18,.42,.65,1.5);l.position.set(x,y,z);l.target.position.set(tx,ty,tz);scene.add(l,l.target);box(.22,.15,.22,warm,x,y,z)}
 // Separate galleries with open central arches and layered pilasters.
@@ -47,11 +83,11 @@ for(const s of [-1,1])for(let z=-33;z<36;z+=4){
 }
 // Rotunda dome: concentric gilded ribs and a luminous oculus.
 const dome=new T.Group();dome.position.set(0,6.8,23);scene.add(dome);
-const domeMat=mat(0xc2a98a,{side:T.DoubleSide});
+const domeMat=mat(0xc2a98a,{...plaster,bumpScale:.035,side:T.DoubleSide});
 mesh(new T.SphereGeometry(8.1,64,24,0,Math.PI*2,.19,Math.PI/2-.19),domeMat,0,0,0,dome);
 for(let i=0;i<5;i++){const a=.23+i*.24;const r=8.05*Math.sin(a),y=8.05*Math.cos(a);const ring=mesh(new T.TorusGeometry(r,.10,8,64),gold,0,y,0,dome);ring.rotation.x=Math.PI/2}
 for(let i=0;i<16;i++){const a=i*Math.PI/8;const pts=[];for(let j=0;j<=20;j++){const b=.2+j*1.37/20;pts.push(new T.Vector3(8.0*Math.sin(b)*Math.cos(a),8.0*Math.cos(b),8.0*Math.sin(b)*Math.sin(a)))}mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts),24,.075,6,false),gold,0,0,0,dome)}
-const oculus=mesh(new T.CircleGeometry(1.6,48),new T.MeshBasicMaterial({color:0xe0edff,side:T.DoubleSide}),0,7.9,0,dome);oculus.rotation.x=Math.PI/2;
+const oculus=mesh(new T.CircleGeometry(1.6,48),new T.MeshBasicMaterial({color:0x9aaec9,side:T.DoubleSide}),0,7.9,0,dome);oculus.rotation.x=Math.PI/2;
 // Sculptures on stone plinths; stylized classical figures with draped silhouettes.
 function statue(x,z,variant){const g=new T.Group();g.position.set(x,0,z);scene.add(g);g.rotation.y=variant*.65;const m=variant%3===0?bronze:ivory;box(1.55,.18,1.55,stone,0,.09,0,g);box(1.25,.95,1.25,stone,0,.65,0,g);box(1.48,.14,1.48,ivory,0,1.19,0,g);
  const body=mesh(new T.LatheGeometry([new T.Vector2(.37,0),new T.Vector2(.32,.22),new T.Vector2(.23,.72),new T.Vector2(.31,1.03),new T.Vector2(.19,1.24),new T.Vector2(.10,1.3)],32),m,0,1.26,0,g);
