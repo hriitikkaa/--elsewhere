@@ -3,8 +3,8 @@ import {EffectComposer} from 'https://cdn.jsdelivr.net/npm/three@0.170.0/example
 import {RenderPass} from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/OutputPass.js';
-const scene=new T.Scene();scene.background=new T.Color(0x393238);scene.fog=new T.FogExp2(0x393238,.012);
-const renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.98;document.body.prepend(renderer.domElement);
+const scene=new T.Scene();scene.background=new T.Color(0x30263f);scene.fog=new T.FogExp2(0x393238,.012);
+const renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;document.body.prepend(renderer.domElement);
 const camera=new T.PerspectiveCamera(65,innerWidth/innerHeight,.1,150);
 const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));composer.addPass(new UnrealBloomPass(new T.Vector2(innerWidth,innerHeight),.85,.55,.95));composer.addPass(new OutputPass());
 let seed=123;const rnd=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296};
@@ -40,8 +40,9 @@ function surface(kind){
 }
 const wood=surface('wood'),marble=surface('marble'),plaster=surface('plaster'),gilding=surface('gold');
 for(const t of Object.values(wood))t.repeat.set(5,18);
-const mat=(color,opts={})=>new T.MeshStandardMaterial({color,roughness:.72,...opts});
-const wall=mat(0xb6a08a,{...plaster,bumpScale:.035}),stone=mat(0xffffff,{...marble,bumpScale:.018,roughness:.85}),gold=mat(0xffffff,{...gilding,metalness:.7,roughness:.85,bumpScale:.025}),dark=mat(0x49392f,{...plaster,bumpScale:.02}),floor=mat(0xffffff,{...wood,roughness:.9,bumpScale:.035});
+const toonRamp=new T.DataTexture(new Uint8Array([75,145,210,255]),4,1,T.RedFormat);toonRamp.minFilter=toonRamp.magFilter=T.NearestFilter;toonRamp.needsUpdate=true;
+const mat=(color,opts={})=>new T.MeshToonMaterial({color,gradientMap:toonRamp,...(opts.map?{map:opts.map}:{}),...(opts.side!==undefined?{side:opts.side}:{})});
+const wall=mat(0xd4b99a,{...plaster,bumpScale:.035}),stone=mat(0xffffff,{...marble,bumpScale:.018,roughness:.85}),gold=mat(0xffffff,{...gilding,metalness:.7,roughness:.85,bumpScale:.025}),dark=mat(0x49392f,{...plaster,bumpScale:.02}),floor=mat(0xffffff,{...wood,roughness:.9,bumpScale:.035});
 // A small procedural studio environment supplies subtle reflections to polished stone and gilding.
 const envScene=new T.Scene();envScene.background=new T.Color(0x26232a);
 for(const [x,y,z,w,h,col] of [[0,8,0,12,5,0x889ab7],[-7,3,0,4,10,0xc49a68],[7,3,0,4,10,0x80684b]]){
@@ -51,8 +52,8 @@ const pmrem=new T.PMREMGenerator(renderer);const envTarget=pmrem.fromScene(envSc
 function mesh(g,m,x,y,z,parent=scene){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
 const box=(w,h,d,m,x,y,z,p)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z,p);
 box(18,.25,76,floor,0,-.13,0);for(const s of [-1,1]){box(.5,8,76,wall,s*9,4,0);box(.7,.65,76,stone,s*8.7,.33,0);box(.8,.3,76,gold,s*8.6,6.4,0);box(.8,.6,76,stone,s*8.6,6.9,0)}for(const z of [-38,38])box(18,8,.5,wall,0,4,z);
-const hemi=new T.HemisphereLight(0xb9c8e4,0x705039,.82);scene.add(hemi);
-const sun=new T.DirectionalLight(0xffe6c6,.92);sun.position.set(-3,13,8);sun.castShadow=true;sun.shadow.bias=-.0003;sun.shadow.normalBias=.035;sun.shadow.radius=3;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-15,right:15,top:22,bottom:-22,far:60});scene.add(sun,sun.target);
+const hemi=new T.HemisphereLight(0xc9c5ff,0xa36c52,1.05);scene.add(hemi);
+const sun=new T.DirectionalLight(0xffdfae,1.15);sun.position.set(-3,13,8);sun.castShadow=true;sun.shadow.bias=-.0003;sun.shadow.normalBias=.035;sun.shadow.radius=3;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-15,right:15,top:22,bottom:-22,far:60});scene.add(sun,sun.target);
 const glass=new T.MeshStandardMaterial({color:0x8b9cb5,emissive:0x687b9e,emissiveIntensity:.18,roughness:.28,side:T.DoubleSide});
 for(let z=-34;z<=14;z+=4){const roof=mesh(new T.CylinderGeometry(9,9,4,48,1,true,0,Math.PI),glass,0,6.8,z);roof.rotation.z=Math.PI/2;roof.rotation.y=Math.PI/2;/* separate curved ribs below provide the visible vault */scene.remove(roof);roof.geometry.dispose();for(let i=0;i<24;i++){const a=i*Math.PI/24,b=(i+1)*Math.PI/24;const p=new T.Vector3(8.8*Math.cos(a),6.8+3.8*Math.sin(a),z),q=new T.Vector3(8.8*Math.cos(b),6.8+3.8*Math.sin(b),z);const rib=mesh(new T.CylinderGeometry(.07,.07,p.distanceTo(q),6),stone,0,0,0);rib.position.copy(p).add(q).multiplyScalar(.5);rib.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),q.sub(p).normalize());const panel=box(p.distanceTo(q)+.1,.06,3.95,glass,8.8*Math.cos((a+b)/2),6.8+3.8*Math.sin((a+b)/2),z+2);panel.rotation.z=Math.atan2(3.8*(Math.sin(b)-Math.sin(a)),8.8*(Math.cos(b)-Math.cos(a)))}}
 for(let z=-30;z<=30;z+=12){for(const s of [-1,1]){const x=s*7.65;box(1.45,.32,1.45,stone,x,.16,z);box(1.2,.28,1.2,gold,x,.46,z);mesh(new T.CylinderGeometry(.43,.58,5.8,24),stone,x,3.5,z);box(1.35,.45,1.35,stone,x,6.55,z);for(let i=0;i<12;i++){const a=i*Math.PI/6;mesh(new T.CylinderGeometry(.035,.035,5.5,5),dark,x+.46*Math.cos(a),3.45,z+.46*Math.sin(a))}}const arch=mesh(new T.TorusGeometry(7.65,.35,10,64,Math.PI),stone,0,6.5,z);arch.scale.y=.46}
@@ -76,13 +77,13 @@ for(const s of [-1,1])for(let z=-34;z<=34;z+=5.7){
  if(i%4===0)for(const sx of [-1,1])for(const sy of [-1,1]){const ornament=mesh(new T.SphereGeometry(edge*.48,10,8),gold,sx*(w/2+edge*.45),sy*(h/2+edge*.45),.13,group);ornament.scale.set(1,1,.4)}
 }
 const benchPositions=[[-6,-27],[6,-21],[-6,0],[6,18],[-6,32]];
-const upholstery=mat(0x54302d,{roughness:.92});
+const upholstery=mat(0x84495f,{roughness:.92});
 for(const [x,z] of benchPositions){const g=new T.Group();scene.add(g);g.position.set(x,0,z);g.rotation.y=Math.PI/2;
  box(2.7,.14,.8,frameDark,0,.55,0,g);box(2.55,.17,.74,upholstery,0,.68,0,g);
  for(const a of [-1.05,1.05])for(const b of [-.28,.28])box(.13,.55,.13,frameDark,a,.275,b,g);
 }
 /* Architectural zoning: entrance rotunda, sculpture court, painting salon. */
-const ivory=mat(0xe4d4b9,{...marble,bumpScale:.018}),olive=mat(0x62654c,{...plaster,bumpScale:.045}),bronze=mat(0x60472c,{metalness:.6}),red=mat(0x775044,{...plaster,bumpScale:.035}),warm=new T.MeshBasicMaterial({color:0xffd8a0});
+const ivory=mat(0xe4d4b9,{...marble,bumpScale:.018}),olive=mat(0x547d78,{...plaster,bumpScale:.045}),bronze=mat(0x60472c,{metalness:.6}),red=mat(0x985b69,{...plaster,bumpScale:.035}),warm=new T.MeshBasicMaterial({color:0xffd8a0});
 function trim(w,h,d,x,y,z){box(w,h,d,gold,x,y,z)}
 function spot(x,y,z,tx,ty,tz,power=85){const l=new T.SpotLight(0xffd9a1,power,18,.42,.65,1.5);l.position.set(x,y,z);l.target.position.set(tx,ty,tz);scene.add(l,l.target);box(.22,.15,.22,warm,x,y,z)}
 // Separate galleries with open central arches and layered pilasters.
@@ -122,10 +123,16 @@ for(const s of [-1,1])for(let z=-32;z<-12;z+=4){const x=s*7.2;mesh(new T.Cylinde
 
 const portals=[];const shader=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{time:{value:0}},vertexShader:'varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`varying vec2 v;uniform float time;void main(){float r=length(v);float a=atan(v.y,v.x);float edge=.70+.035*sin(a*9.+time*3.)+.025*sin(a*17.-time*4.);float ring=exp(-pow((r-edge)*27.,2.));float halo=exp(-abs(r-edge)*9.);float spiral=.5+.5*sin(a*5.+r*27.-time*3.+sin(a*3.-time));float fil=pow(.5+.5*sin(a*35.+r*44.+time*5.),8.);vec3 col=mix(vec3(.035,.015,.13),vec3(.06,.27,.85),spiral*(1.-r));col+=ring*vec3(1.7,1.1,3.8)+halo*vec3(.18,.08,.8)+fil*halo*vec3(.5,1.1,2.);float alpha=(1.-smoothstep(edge-.02,edge+.03,r))*.98+halo*.65;gl_FragColor=vec4(col,clamp(alpha,0.,1.));}`});
 for(const [x,z] of [[0,-32],[-5,-12],[5,12]]){const g=new T.Group();g.position.set(x,2.3,z);scene.add(g);const m=shader.clone();const p=mesh(new T.PlaneGeometry(4.7,5.5),m,0,0,0,g);p.castShadow=false;const l=new T.PointLight(0x7455ff,36,12);g.add(l);const pos=new Float32Array(240*3);const info=[];for(let i=0;i<240;i++)info.push([rnd()*Math.PI*2,1.55+rnd()*.7,rnd()*2]);const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3));const pts=new T.Points(geo,new T.PointsMaterial({color:0xa9c9ff,size:.055,transparent:true,opacity:.9,blending:T.AdditiveBlending,depthWrite:false}));g.add(pts);portals.push({g,m,l,geo,info})}
-const player=new T.Group();scene.add(player);player.position.set(0,0,29);const skin=mat(0xb77d58),hair=mat(0x3c2925),shirt=mat(0x8ca69a),denim=mat(0x324d69),shoe=mat(0xddd5c8);
-function capsule(r,l,m,x,y,z,p){return mesh(new T.CapsuleGeometry(r,l,5,12),m,x,y,z,p)}
-capsule(.24,.35,shirt,0,1.24,0,player);capsule(.21,.13,denim,0,.91,0,player);mesh(new T.SphereGeometry(.19,20,16),skin,0,1.76,0,player);mesh(new T.SphereGeometry(.205,20,16),hair,0,1.83,.045,player);capsule(.19,.22,hair,0,1.64,.14,player);capsule(.08,.1,skin,0,1.55,0,player);
-const limbs=[];for(const s of [-1,1]){const leg=new T.Group();leg.position.set(s*.13,.88,0);player.add(leg);capsule(.105,.26,denim,0,-.19,0,leg);capsule(.083,.30,skin,0,-.55,0,leg);box(.17,.13,.3,shoe,0,-.79,-.055,leg);const arm=new T.Group();arm.position.set(s*.29,1.42,0);player.add(arm);capsule(.073,.43,skin,0,-.27,0,arm);arm.rotation.z=s*.12;limbs.push({leg,arm,s})}
+const player=new T.Group();scene.add(player);player.position.set(0,0,29);
+const skin=mat(0xe0a37c),hair=mat(0x51333d),shirt=mat(0x65b5aa),denim=mat(0x485779),shoe=mat(0xffe4bc),white=mat(0xfff6e8),eye=mat(0x30253c);
+function capsule(r,l,m,x,y,z,p){return mesh(new T.CapsuleGeometry(r,l,6,16),m,x,y,z,p)}
+function oval(m,x,y,z,sx,sy,sz,p=player){const o=mesh(new T.SphereGeometry(1,24,18),m,x,y,z,p);o.scale.set(sx,sy,sz);return o}
+capsule(.27,.29,shirt,0,1.19,0,player);capsule(.23,.12,denim,0,.88,0,player);
+oval(skin,0,1.78,-.015,.30,.34,.28);oval(hair,0,1.89,.09,.33,.32,.30);
+for(const s of [-1,1]){oval(hair,s*.23,1.64,.12,.13,.32,.17);oval(white,s*.105,1.82,-.257,.075,.095,.038);oval(eye,s*.105,1.82,-.287,.039,.058,.022);oval(skin,s*.29,1.76,0,.055,.085,.055)}
+oval(skin,0,1.73,-.28,.055,.055,.065);oval(mat(0xa95c60),0,1.65,-.266,.075,.018,.018);
+oval(hair,-.11,2.02,-.15,.22,.11,.16);capsule(.09,.09,skin,0,1.48,0,player);
+const limbs=[];for(const s of [-1,1]){const leg=new T.Group();leg.position.set(s*.14,.86,0);player.add(leg);capsule(.12,.23,denim,0,-.18,0,leg);capsule(.085,.29,skin,0,-.53,0,leg);oval(shoe,0,-.75,-.06,.13,.105,.21,leg);const arm=new T.Group();arm.position.set(s*.31,1.36,0);player.add(arm);capsule(.10,.12,shirt,0,-.10,0,arm);capsule(.075,.29,skin,0,-.32,0,arm);oval(skin,0,-.51,0,.09,.10,.08,arm);arm.rotation.z=s*.14;limbs.push({leg,arm,s})}
 let yaw=0,pitch=.22;const keys=new Set();let dragging=false;renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;renderer.domElement.setPointerCapture(e.pointerId);if(e.pointerType==='mouse')renderer.domElement.requestPointerLock?.()});renderer.domElement.addEventListener('pointerup',()=>dragging=false);document.addEventListener('mousemove',e=>{if(document.pointerLockElement||dragging){yaw-=e.movementX*.0025;pitch=T.MathUtils.clamp(pitch+e.movementY*.002,-.12,.85)}});document.addEventListener('keydown',e=>{if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code)});document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>keys.clear());
 const obstacles=[];for(const z of [-10,10])for(const x of [-6.25,6.25])obstacles.push([x,z,3.05,.7]);for(const [x,z] of [[-5,-5],[5,-5],[-5,5],[5,5],[-5,24],[5,24]])obstacles.push([x,z,1,1]);for(const [x,z] of benchPositions)obstacles.push([x,z,.75,1.65]);for(let z=-30;z<=30;z+=12)for(const x of [-7.65,7.65])obstacles.push([x,z,.95,.95]);function valid(x,z){return Math.abs(x)<8.2&&Math.abs(z)<36.8&&!obstacles.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d)}
 let last=performance.now(),walk=0,vy=0,cool=0;const target=new T.Vector3(),desired=new T.Vector3();camera.position.set(0,3,34);const fade=document.getElementById('fade');
