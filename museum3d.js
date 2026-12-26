@@ -7,7 +7,7 @@ import {mergeGeometries} from 'https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
 const scene=new T.Scene();scene.background=new T.Color(0x30263f);scene.fog=new T.FogExp2(0x393238,.012);
 const renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;document.body.prepend(renderer.domElement);
 const camera=new T.PerspectiveCamera(65,innerWidth/innerHeight,.1,150);
-const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));const bloom=new UnrealBloomPass(new T.Vector2(innerWidth,innerHeight),.85,.55,.95);composer.addPass(bloom);composer.addPass(new OutputPass());
+let composer=null,bloom=null;function initEffects(){if(composer)return;composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));bloom=new UnrealBloomPass(new T.Vector2(innerWidth,innerHeight),.85,.55,.95);composer.addPass(bloom);composer.addPass(new OutputPass());}
 let seed=123;const rnd=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296};
 // Seamless procedural surface maps, with independent linear relief and roughness.
 function surface(kind){
@@ -37,7 +37,7 @@ function surface(kind){
  const i=(y*N+x)*4;for(let k=0;k<3;k++){A.data[i+k]=cl(rgb[k]);H.data[i+k]=cl(bump);R.data[i+k]=cl(rv)}A.data[i+3]=H.data[i+3]=R.data[i+3]=255;
  }a.putImageData(A,0,0);h.putImageData(H,0,0);r.putImageData(R,0,0);
  function tex(c,srgb){const t=new T.CanvasTexture(c);if(srgb)t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
- return {map:tex(al,true),bumpMap:tex(height,false),roughnessMap:tex(rough,false)};
+ return {map:tex(al,true)};
 }
 const wood=surface('wood'),marble=surface('marble'),plaster=surface('plaster'),gilding=surface('gold');
 for(const t of Object.values(wood))t.repeat.set(5,18);
@@ -64,6 +64,7 @@ const loader=new T.TextureLoader();loader.setCrossOrigin('anonymous');
 function artTexture(){const c=document.createElement('canvas');c.width=384;c.height=512;const x=c.getContext('2d');const g=x.createLinearGradient(0,0,0,512);g.addColorStop(0,'#657b83');g.addColorStop(.55,'#c6a67c');g.addColorStop(1,'#292d26');x.fillStyle=g;x.fillRect(0,0,384,512);for(let i=0;i<300;i++){x.fillStyle=['#38443b','#65735a','#b39a65','#846b55','#263c43'][Math.floor(rnd()*5)];const y=230+rnd()*282;x.fillRect(rnd()*384,y,5+rnd()*65,2+rnd()*18)}const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t}
 
 const frameDark=mat(0x39251a,{roughness:.48}),frameBronze=mat(0x8e6238,{metalness:.55,roughness:.4});
+const artQueue=[];let artActive=0;const artCache=new Map();
 let artIndex=0;
 for(const s of [-1,1])for(const z of [-33,-25,-17,-5,3,15,23,31]){
  const i=artIndex++, [file,ratio]=paintings[i%paintings.length],group=new T.Group();scene.add(group);
@@ -74,8 +75,16 @@ for(const s of [-1,1])for(const z of [-33,-25,-17,-5,3,15,23,31]){
  box(w+edge*.35,h+edge*.35,.22,gold,0,0,.065,group);
  const m=mat(0xffffff,{map:artTexture(),roughness:.85});
  const picture=box(w,h,.045,m,0,0,.19,group);
- loader.load('https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(file)+'?width=640',t=>{t.colorSpace=T.SRGBColorSpace;const actual=t.image.width/t.image.height;if(actual>ratio)picture.scale.y=ratio/actual;else picture.scale.x=actual/ratio;m.map.dispose();m.map=t;m.needsUpdate=true},undefined,()=>{});
+ artQueue.push({file,ratio,m,picture,z});
  if(i%4===0)for(const sx of [-1,1])for(const sy of [-1,1]){const ornament=mesh(new T.SphereGeometry(edge*.48,10,8),gold,sx*(w/2+edge*.45),sy*(h/2+edge*.45),.13,group);ornament.scale.set(1,1,.4)}
+}
+function streamArt(){
+ if(artActive>=2)return;
+ const next=artQueue.filter(a=>!a.started&&Math.abs(a.z-player.position.z)<17).sort((a,b)=>Math.abs(a.z-player.position.z)-Math.abs(b.z-player.position.z))[0];if(!next)return;
+ next.started=true;artActive++;
+ let promise=artCache.get(next.file);
+ if(!promise){promise=new Promise((resolve,reject)=>loader.load('https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(next.file)+'?width=480',resolve,undefined,reject));artCache.set(next.file,promise);}
+ promise.then(t=>{t.colorSpace=T.SRGBColorSpace;const actual=t.image.width/t.image.height;if(actual>next.ratio)next.picture.scale.y=next.ratio/actual;else next.picture.scale.x=actual/next.ratio;next.m.map.dispose();next.m.map=t;next.m.needsUpdate=true;}).catch(()=>{}).finally(()=>artActive--);
 }
 const benchPositions=[[-6,-27],[6,-21],[-6,0],[6,18],[-6,32]];
 const upholstery=mat(0x84495f,{roughness:.92});
@@ -157,7 +166,7 @@ const spotPool=Array.from({length:6},()=>{const l=new T.SpotLight(0xffd9a1,0,18,
 const portals=[];const shader=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{time:{value:0}},vertexShader:'varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`varying vec2 v;uniform float time;void main(){float r=length(v);float a=atan(v.y,v.x);float edge=.70+.035*sin(a*9.+time*3.)+.025*sin(a*17.-time*4.);float ring=exp(-pow((r-edge)*27.,2.));float halo=exp(-abs(r-edge)*9.);float spiral=.5+.5*sin(a*5.+r*27.-time*3.+sin(a*3.-time));float fil=pow(.5+.5*sin(a*35.+r*44.+time*5.),8.);vec3 col=mix(vec3(.035,.015,.13),vec3(.06,.27,.85),spiral*(1.-r));col+=ring*vec3(1.7,1.1,3.8)+halo*vec3(.18,.08,.8)+fil*halo*vec3(.5,1.1,2.);float alpha=(1.-smoothstep(edge-.02,edge+.03,r))*.98+halo*.65;gl_FragColor=vec4(col,clamp(alpha,0.,1.));}`});
 for(const [x,z,life] of [...lifeChoices.map(l=>[l.x,-35.7,l])]){const g=new T.Group();g.position.set(x,3.05,z);scene.add(g);const m=shader.clone();const p=mesh(new T.PlaneGeometry(7.8,8.2),m,0,0,0,g);p.castShadow=false;const l=new T.PointLight(life?life.color:0x7455ff,36,12);g.add(l);const pos=new Float32Array(100*3);const info=[];for(let i=0;i<100;i++)info.push([rnd()*Math.PI*2,2.55+rnd()*.65,rnd()*2]);const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3));const pts=new T.Points(geo,new T.PointsMaterial({color:0xa9c9ff,size:.055,transparent:true,opacity:.9,blending:T.AdditiveBlending,depthWrite:false}));g.add(pts);portals.push({g,m,l,geo,info,life})}
 const player=new T.Group();scene.add(player);player.position.set(0,0,29);
-const skin=mat(0xe7b49b),hair=mat(0x181820),hairLight=mat(0x33313c),shirt=mat(0xe9e7df),denim=mat(0x303442),shoe=mat(0x292831),white=mat(0xfff4e8),eye=mat(0x382421),liner=mat(0x21191d);
+const skin=mat(0xb77c50),hair=mat(0x181820),hairLight=mat(0x33313c),shirt=mat(0xe9e7df),denim=mat(0x303442),shoe=mat(0x292831),white=mat(0xfff4e8),eye=mat(0x382421),liner=mat(0x21191d);
 function capsule(r,l,m,x,y,z,p){return mesh(new T.CapsuleGeometry(r,l,8,20),m,x,y,z,p)}
 function oval(m,x,y,z,sx,sy,sz,p=player){const o=mesh(new T.SphereGeometry(1,32,24),m,x,y,z,p);o.scale.set(sx,sy,sz);return o}
 function curve(points,r,m,p){return mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v))),24,r,8,false),m,0,0,0,p)}
@@ -194,8 +203,8 @@ for(const s of [-1,1]){
  curve([[s*.038,.105,-.213],[s*.103,.123,-.217],[s*.169,.105,-.185]],.012,hair,head);
 }
 oval(skin,0,-.045,-.232,.031,.052,.042,head);
-oval(mat(0xb87572),0,-.139,-.213,.055,.014,.013,head);
-curve([[-.047,-.139,-.219],[0,-.143,-.229],[.047,-.139,-.219]],.004,mat(0x85534f),head);
+oval(mat(0x9b5750),0,-.139,-.213,.055,.014,.013,head);
+curve([[-.047,-.139,-.219],[0,-.143,-.229],[.047,-.139,-.219]],.004,mat(0x704039),head);
 // Broad overlapping bangs follow the forehead surface, not a flat ribbon.
 for(let i=0;i<5;i++){const off=i*.034;hairLock([[.105+off*.35,.302,-.085],[.015+off,.254,-.196],[-.12+off*.55,.173,-.252],[-.25+off*.28,.015+off*.32,-.208]],.067,.035,i===2?hairMid:hairBase);}
 hairLock([[.14,.29,-.09],[.21,.21,-.17],[.265,.08,-.17],[.277,-.12,-.10]],.074,.045,hairBase);
@@ -213,14 +222,14 @@ document.addEventListener('keydown',e=>{if(['KeyW','KeyA','KeyS','KeyD','ShiftLe
 document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>{keys.clear();dragging=false;});
 const obstacles=[];for(const z of [-10,10])for(const x of [-6.25,6.25])obstacles.push([x,z,3.05,.7]);for(const [x,z] of [[-5,-5],[5,-5],[-5,5],[5,5],[-5,24],[5,24]])obstacles.push([x,z,1,1]);for(const [x,z] of benchPositions)obstacles.push([x,z,.75,1.65]);for(let z=-30;z<=30;z+=12)for(const x of [-7.65,7.65])obstacles.push([x,z,.95,.95]);function valid(x,z){return Math.abs(x)<8.2&&Math.abs(z)<36.8&&!obstacles.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d)}
 let last=performance.now(),walk=0,vy=0,cool=0;
-let quality=1,frames=0,elapsed=0,frameIndex=0,stable=0;
+let quality=0,frames=0,elapsed=0,frameIndex=0,stable=0;
 const baseRatio=Math.min(devicePixelRatio,1);
-function adjustQuality(){const ratio=baseRatio*[.6,.8,1][quality];renderer.setPixelRatio(ratio);composer.setPixelRatio(ratio);bloom.enabled=quality>0;renderer.shadowMap.enabled=quality>0;renderer.shadowMap.needsUpdate=true;}
+function adjustQuality(){const ratio=baseRatio*[.6,.8,1][quality];renderer.setPixelRatio(ratio);if(quality>0)initEffects();if(composer){composer.setPixelRatio(ratio);bloom.enabled=quality>0;}renderer.shadowMap.enabled=quality>0;renderer.shadowMap.needsUpdate=true;}
 adjustQuality();renderer.shadowMap.autoUpdate=false;
 function updateSpots(){const near=spotSpecs.slice().sort((a,b)=>Math.hypot(a.x-player.position.x,a.z-player.position.z)-Math.hypot(b.x-player.position.x,b.z-player.position.z));spotPool.forEach((l,i)=>{const s=near[i];if(!s){l.intensity=0;return}l.position.set(s.x,s.y,s.z);l.target.position.set(s.tx,s.ty,s.tz);l.intensity=s.power;});}
 updateSpots();
 const target=new T.Vector3(),desired=new T.Vector3();camera.position.set(0,3,34);const fade=document.getElementById('fade');
-function tick(now){requestAnimationFrame(tick);const raw=(now-last)/1000;const dt=Math.min(.05,raw);last=now;frameIndex++;if(raw<.25){frames++;elapsed+=raw;}if(elapsed>=3){const fps=frames/elapsed;if(fps<38&&quality>0){quality--;stable=0;adjustQuality()}else if(fps>57&&quality<2){if(++stable>=3){quality++;stable=0;adjustQuality()}}else stable=0;frames=0;elapsed=0;}if(frameIndex%15===1)updateSpots();if(quality>0&&frameIndex%4===1)renderer.shadowMap.needsUpdate=true;const t=now/1000;const f=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),s=Number(keys.has('KeyD'))-Number(keys.has('KeyA'));if(keys.has('ArrowLeft'))yaw+=dt*1.8;if(keys.has('ArrowRight'))yaw-=dt*1.8;const moving=f||s;const running=keys.has('ShiftLeft')||keys.has('ShiftRight');if(moving){const v=new T.Vector3(-Math.sin(yaw)*f+Math.cos(yaw)*s,0,-Math.cos(yaw)*f-Math.sin(yaw)*s).normalize().multiplyScalar(dt*(running?6.5:3.4));if(valid(player.position.x+v.x,player.position.z))player.position.x+=v.x;if(valid(player.position.x,player.position.z+v.z))player.position.z+=v.z;player.rotation.y=Math.atan2(-v.x,-v.z);walk+=dt*(running?13:8)}for(const {leg,arm,s} of limbs){leg.rotation.x=moving?Math.sin(walk)*(running?.72:.48)*s:0;arm.rotation.x=-leg.rotation.x*.7}if(keys.has('Space')&&player.position.y===0)vy=4;vy-=dt*10;player.position.y=Math.max(0,player.position.y+vy*dt);if(player.position.y===0)vy=0;
+function tick(now){requestAnimationFrame(tick);const raw=(now-last)/1000;const dt=Math.min(.05,raw);last=now;frameIndex++;if(raw<.25){frames++;elapsed+=raw;}if(elapsed>=3){const fps=frames/elapsed;if(fps<38&&quality>0){quality--;stable=0;adjustQuality()}else if(fps>57&&quality<2){if(++stable>=3){quality++;stable=0;adjustQuality()}}else stable=0;frames=0;elapsed=0;}if(frameIndex%15===1)updateSpots();if(frameIndex%30===0)streamArt();if(quality>0&&frameIndex%4===1)renderer.shadowMap.needsUpdate=true;const t=now/1000;const f=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),s=Number(keys.has('KeyD'))-Number(keys.has('KeyA'));if(keys.has('ArrowLeft'))yaw+=dt*1.8;if(keys.has('ArrowRight'))yaw-=dt*1.8;const moving=f||s;const running=keys.has('ShiftLeft')||keys.has('ShiftRight');if(moving){const v=new T.Vector3(-Math.sin(yaw)*f+Math.cos(yaw)*s,0,-Math.cos(yaw)*f-Math.sin(yaw)*s).normalize().multiplyScalar(dt*(running?6.5:3.4));if(valid(player.position.x+v.x,player.position.z))player.position.x+=v.x;if(valid(player.position.x,player.position.z+v.z))player.position.z+=v.z;player.rotation.y=Math.atan2(-v.x,-v.z);walk+=dt*(running?13:8)}for(const {leg,arm,s} of limbs){leg.rotation.x=moving?Math.sin(walk)*(running?.72:.48)*s:0;arm.rotation.x=-leg.rotation.x*.7}if(keys.has('Space')&&player.position.y===0)vy=4;vy-=dt*10;player.position.y=Math.max(0,player.position.y+vy*dt);if(player.position.y===0)vy=0;
 cool=Math.max(0,cool-dt);for(const p of portals){p.m.uniforms.time.value=t;p.l.intensity=30+7*Math.sin(t*5);const a=p.geo.attributes.position;for(let i=0;i<p.info.length;i++){const [b,r,k]=p.info[i],ang=b+t*(.5+k*.25);a.setXYZ(i,Math.cos(ang)*r,Math.sin(ang)*r*1.15,Math.sin(t*2+b)*.35)}a.needsUpdate=true;if(!cool&&Math.abs(player.position.x-p.g.position.x)<2.3&&Math.abs(player.position.z-p.g.position.z)<.85){cool=3;fade.style.opacity=1;const dest=portals[(portals.indexOf(p)+1)%portals.length];setTimeout(()=>{if(p.life){player.position.set(...p.life.dest);hemi.color.setHex(p.life.color);try{localStorage.setItem('elsewhereChosenLife',p.life.title)}catch{}}else{player.position.set(dest.g.position.x,0,dest.g.position.z+2.5)}fade.style.opacity=0},260)}}
 hairBack.rotation.x=Math.sin(walk)*.035*(moving?1:0);target.copy(player.position).add(new T.Vector3(0,1.4,0));desired.copy(target).add(new T.Vector3(Math.sin(yaw)*(keys.has('KeyV')?-2.3:4.4*Math.cos(pitch)),keys.has('KeyV')?.55:Math.max(.25,1.05+Math.sin(pitch)*4.4),Math.cos(yaw)*(keys.has('KeyV')?-2.3:4.4*Math.cos(pitch))));desired.x=T.MathUtils.clamp(desired.x,-8.3,8.3);desired.z=T.MathUtils.clamp(desired.z,-37,37);camera.position.lerp(desired,1-Math.exp(-dt*12));if(keys.has('KeyV'))target.y=player.position.y+1.76;camera.lookAt(target);if(quality===0)renderer.render(scene,camera);else composer.render()}requestAnimationFrame(tick);
-window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight)});
+window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);composer?.setSize(innerWidth,innerHeight)});
