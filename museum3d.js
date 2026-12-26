@@ -213,14 +213,20 @@ hairLock([[.105,.31,-.105],[.025,.273,-.227],[-.10,.20,-.277],[-.205,.10,-.239]]
 hairLock([[.16,.30,-.10],[.23,.20,-.19],[.267,.04,-.203]],.009,.008,hairShine);
 for(const s of [-1,1]){const strap=box(.055,.42,.025,denim,s*.145,1.23,-.127,player);strap.rotation.z=s*.12;box(.065,.055,.032,gold,s*.145,1.18,-.145,player)}
 const limbs=[];for(const s of [-1,1]){const leg=new T.Group();leg.position.set(s*.125,.85,0);player.add(leg);capsule(.105,.25,denim,0,-.18,0,leg);capsule(.075,.29,skin,0,-.53,0,leg);capsule(.085,.13,shoe,0,-.66,0,leg);oval(shoe,0,-.76,-.065,.11,.09,.19,leg);const arm=new T.Group();arm.position.set(s*.25,1.36,0);player.add(arm);capsule(.077,.21,skin,0,-.14,0,arm);capsule(.06,.20,skin,0,-.36,0,arm);oval(skin,0,-.50,0,.065,.09,.045,arm);arm.rotation.z=s*.12;limbs.push({leg,arm,s})}
-let yaw=0,pitch=.22;const keys=new Set();let dragging=false;
-const canvas=renderer.domElement;
-canvas.addEventListener('pointerdown',e=>{if(e.button!==0)return;dragging=true;if(e.pointerType==='mouse'&&canvas.requestPointerLock){try{const result=canvas.requestPointerLock();result?.catch?.(()=>{});}catch{}}});
-window.addEventListener('pointerup',()=>dragging=false);
-document.addEventListener('pointerlockchange',()=>{dragging=false;});
-document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas||dragging){yaw-=e.movementX*.0025;pitch=T.MathUtils.clamp(pitch+e.movementY*.002,-.65,1.25);}});
-document.addEventListener('keydown',e=>{if(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','KeyV','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code)});
-document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>{keys.clear();dragging=false;});
+let yaw=0,pitch=.22;const keys=new Set();
+const canvas=renderer.domElement;let mouseLook=true,previousMouse=null;
+canvas.addEventListener('pointerdown',e=>{if(e.button!==0||e.pointerType!=='mouse')return;mouseLook=true;previousMouse=null;try{canvas.requestPointerLock?.()?.catch?.(()=>{});}catch{}});
+document.addEventListener('pointerlockchange',()=>{previousMouse=null;mouseLook=document.pointerLockElement===canvas;});
+document.addEventListener('mousemove',e=>{
+ const locked=document.pointerLockElement===canvas;
+ const dx=locked?e.movementX:previousMouse?e.clientX-previousMouse.x:0;
+ const dy=locked?e.movementY:previousMouse?e.clientY-previousMouse.y:0;
+ previousMouse={x:e.clientX,y:e.clientY};
+ if(!locked&&!mouseLook)return;
+ yaw-=dx*.0025;pitch=T.MathUtils.clamp(pitch+dy*.002,-.65,1.25);
+});
+document.addEventListener('keydown',e=>{if(e.code==='Escape'){mouseLook=false;previousMouse=null;keys.clear();return;}if(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','KeyV','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code)});
+document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>{keys.clear();previousMouse=null;});
 const obstacles=[];for(const z of [-10,10])for(const x of [-6.25,6.25])obstacles.push([x,z,3.05,.7]);for(const [x,z] of [[-5,-5],[5,-5],[-5,5],[5,5],[-5,24],[5,24]])obstacles.push([x,z,1,1]);for(const [x,z] of benchPositions)obstacles.push([x,z,.75,1.65]);for(let z=-30;z<=30;z+=12)for(const x of [-7.65,7.65])obstacles.push([x,z,.95,.95]);function valid(x,z){return Math.abs(x)<8.2&&Math.abs(z)<36.8&&!obstacles.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d)}
 let last=performance.now(),walk=0,vy=0,cool=0;
 let quality=0,frames=0,elapsed=0,frameIndex=0,stable=0;
