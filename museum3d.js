@@ -64,10 +64,10 @@ function artTexture(){const c=document.createElement('canvas');c.width=384;c.hei
 
 const frameDark=mat(0x39251a,{roughness:.48}),frameBronze=mat(0x8e6238,{metalness:.55,roughness:.4});
 let artIndex=0;
-for(const s of [-1,1])for(let z=-34;z<=34;z+=5.7){
+for(const s of [-1,1])for(const z of [-33,-25,-17,-5,3,15,23,31]){
  const i=artIndex++, [file,ratio]=paintings[i%paintings.length],group=new T.Group();scene.add(group);
- group.position.set(s*8.35,2.85+[0,.22,-.15,.35][i%4],z);group.rotation.y=-s*Math.PI/2;
- const scale=[2.65,1.65,3.25,2.1,1.35,2.9][i%6],w=ratio>=1?scale:scale*ratio,h=ratio>=1?scale/ratio:scale,edge=[.12,.2,.085,.25][i%4],fm=[gold,frameDark,frameBronze,gold][i%4];
+ group.position.set(s*8.61,2.95,z);group.rotation.y=-s*Math.PI/2;
+ const scale=[2.65,1.85,2.95,2.1,1.65,2.75][i%6],w=ratio>=1?scale:scale*ratio,h=ratio>=1?scale/ratio:scale,edge=[.12,.2,.085,.25][i%4],fm=[gold,frameDark,frameBronze,gold][i%4];
  box(w+edge*2,h+edge*2,.18,fm,0,0,0,group);
  box(w+edge*.85,h+edge*.85,.2,frameDark,0,0,.035,group);
  box(w+edge*.35,h+edge*.35,.22,gold,0,0,.065,group);
@@ -121,8 +121,23 @@ for(const [x,z,v] of [[-5,-5,1],[5,-5,2],[-5,5,3],[5,5,4],[-5,24,5],[5,24,6]])st
 // Gallery benches, brass stanchions and velvet ropes.
 for(const s of [-1,1])for(let z=-32;z<-12;z+=4){const x=s*7.2;mesh(new T.CylinderGeometry(.13,.17,.08,12),bronze,x,.04,z);mesh(new T.CylinderGeometry(.035,.035,.85,10),bronze,x,.47,z);mesh(new T.SphereGeometry(.075,12,8),gold,x,.94,z);if(z<-16){const pts=[new T.Vector3(x,.85,z),new T.Vector3(x,.61,z+2),new T.Vector3(x,.85,z+4)];mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts),12,.035,6,false),red,0,0,0)}}
 
+// The far wall is a diegetic choice gallery: three lives, three portals.
+function lifePlaque(title,subtitle,x){
+ const cv=document.createElement('canvas');cv.width=768;cv.height=256;const ctx=cv.getContext('2d');
+ ctx.fillStyle='#30233d';ctx.fillRect(0,0,768,256);ctx.strokeStyle='#e3bd78';ctx.lineWidth=12;ctx.strokeRect(12,12,744,232);
+ ctx.fillStyle='#ffe6b6';ctx.textAlign='center';ctx.font='bold 56px Georgia';ctx.fillText(title,384,105);ctx.font='29px Georgia';ctx.fillText(subtitle,384,170);
+ const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;
+ mesh(new T.PlaneGeometry(4.2,1.4),new T.MeshBasicMaterial({map:tex}),x,5.85,-37.65);
+}
+const lifeChoices=[{x:-5.5,title:'THE ARTIST',sub:'A life of imagination',color:0xff9b58,dest:[-3,0,-23]},{x:0,title:'THE WANDERER',sub:'A life of discovery',color:0x65baff,dest:[3,0,22]},{x:5.5,title:'THE GUARDIAN',sub:'A life of belonging',color:0x9c79ff,dest:[0,0,5]}];
+for(const life of lifeChoices){
+ const x=life.x;box(4.9,.22,1.5,stone,x,.11,-36.6);
+ for(const s of [-1,1]){box(.55,4.7,.6,stone,x+s*2.15,2.35,-37.25);box(.75,.23,.8,gold,x+s*2.15,4.6,-37.25)}
+ const arch=mesh(new T.TorusGeometry(2.15,.17,10,48,Math.PI),gold,x,3.7,-37.1);arch.scale.y=.65;
+ lifePlaque(life.title,life.sub,x);
+}
 const portals=[];const shader=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{time:{value:0}},vertexShader:'varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`varying vec2 v;uniform float time;void main(){float r=length(v);float a=atan(v.y,v.x);float edge=.70+.035*sin(a*9.+time*3.)+.025*sin(a*17.-time*4.);float ring=exp(-pow((r-edge)*27.,2.));float halo=exp(-abs(r-edge)*9.);float spiral=.5+.5*sin(a*5.+r*27.-time*3.+sin(a*3.-time));float fil=pow(.5+.5*sin(a*35.+r*44.+time*5.),8.);vec3 col=mix(vec3(.035,.015,.13),vec3(.06,.27,.85),spiral*(1.-r));col+=ring*vec3(1.7,1.1,3.8)+halo*vec3(.18,.08,.8)+fil*halo*vec3(.5,1.1,2.);float alpha=(1.-smoothstep(edge-.02,edge+.03,r))*.98+halo*.65;gl_FragColor=vec4(col,clamp(alpha,0.,1.));}`});
-for(const [x,z] of [[0,-32],[-5,-12],[5,12]]){const g=new T.Group();g.position.set(x,2.3,z);scene.add(g);const m=shader.clone();const p=mesh(new T.PlaneGeometry(4.7,5.5),m,0,0,0,g);p.castShadow=false;const l=new T.PointLight(0x7455ff,36,12);g.add(l);const pos=new Float32Array(240*3);const info=[];for(let i=0;i<240;i++)info.push([rnd()*Math.PI*2,1.55+rnd()*.7,rnd()*2]);const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3));const pts=new T.Points(geo,new T.PointsMaterial({color:0xa9c9ff,size:.055,transparent:true,opacity:.9,blending:T.AdditiveBlending,depthWrite:false}));g.add(pts);portals.push({g,m,l,geo,info})}
+for(const [x,z,life] of [...lifeChoices.map(l=>[l.x,-35.7,l]),[-5,-12,null],[5,12,null]]){const g=new T.Group();g.position.set(x,2.3,z);scene.add(g);const m=shader.clone();const p=mesh(new T.PlaneGeometry(4.7,5.5),m,0,0,0,g);p.castShadow=false;const l=new T.PointLight(life?life.color:0x7455ff,36,12);g.add(l);const pos=new Float32Array(240*3);const info=[];for(let i=0;i<240;i++)info.push([rnd()*Math.PI*2,1.55+rnd()*.7,rnd()*2]);const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3));const pts=new T.Points(geo,new T.PointsMaterial({color:0xa9c9ff,size:.055,transparent:true,opacity:.9,blending:T.AdditiveBlending,depthWrite:false}));g.add(pts);portals.push({g,m,l,geo,info,life})}
 const player=new T.Group();scene.add(player);player.position.set(0,0,29);
 const skin=mat(0xe0a37c),hair=mat(0x51333d),shirt=mat(0x65b5aa),denim=mat(0x485779),shoe=mat(0xffe4bc),white=mat(0xfff6e8),eye=mat(0x30253c);
 function capsule(r,l,m,x,y,z,p){return mesh(new T.CapsuleGeometry(r,l,6,16),m,x,y,z,p)}
@@ -137,6 +152,6 @@ let yaw=0,pitch=.22;const keys=new Set();let dragging=false;renderer.domElement.
 const obstacles=[];for(const z of [-10,10])for(const x of [-6.25,6.25])obstacles.push([x,z,3.05,.7]);for(const [x,z] of [[-5,-5],[5,-5],[-5,5],[5,5],[-5,24],[5,24]])obstacles.push([x,z,1,1]);for(const [x,z] of benchPositions)obstacles.push([x,z,.75,1.65]);for(let z=-30;z<=30;z+=12)for(const x of [-7.65,7.65])obstacles.push([x,z,.95,.95]);function valid(x,z){return Math.abs(x)<8.2&&Math.abs(z)<36.8&&!obstacles.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d)}
 let last=performance.now(),walk=0,vy=0,cool=0;const target=new T.Vector3(),desired=new T.Vector3();camera.position.set(0,3,34);const fade=document.getElementById('fade');
 function tick(now){requestAnimationFrame(tick);const dt=Math.min(.04,(now-last)/1000);last=now;const t=now/1000;const f=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),s=Number(keys.has('KeyD'))-Number(keys.has('KeyA'));if(keys.has('ArrowLeft'))yaw+=dt*1.8;if(keys.has('ArrowRight'))yaw-=dt*1.8;const moving=f||s;if(moving){const v=new T.Vector3(-Math.sin(yaw)*f+Math.cos(yaw)*s,0,-Math.cos(yaw)*f-Math.sin(yaw)*s).normalize().multiplyScalar(dt*(keys.has('ShiftLeft')?6:3.4));if(valid(player.position.x+v.x,player.position.z))player.position.x+=v.x;if(valid(player.position.x,player.position.z+v.z))player.position.z+=v.z;player.rotation.y=Math.atan2(-v.x,-v.z);walk+=dt*(keys.has('ShiftLeft')?12:8)}for(const {leg,arm,s} of limbs){leg.rotation.x=moving?Math.sin(walk)*.48*s:0;arm.rotation.x=-leg.rotation.x*.7}if(keys.has('Space')&&player.position.y===0)vy=4;vy-=dt*10;player.position.y=Math.max(0,player.position.y+vy*dt);if(player.position.y===0)vy=0;
-cool=Math.max(0,cool-dt);for(const p of portals){p.m.uniforms.time.value=t;p.l.intensity=30+7*Math.sin(t*5);const a=p.geo.attributes.position;for(let i=0;i<p.info.length;i++){const [b,r,k]=p.info[i],ang=b+t*(.5+k*.25);a.setXYZ(i,Math.cos(ang)*r,Math.sin(ang)*r*1.15,Math.sin(t*2+b)*.35)}a.needsUpdate=true;if(!cool&&Math.hypot(player.position.x-p.g.position.x,player.position.z-p.g.position.z)<.85){cool=3;fade.style.opacity=1;const dest=portals[(portals.indexOf(p)+1)%portals.length];setTimeout(()=>{player.position.set(dest.g.position.x,0,dest.g.position.z+2.5);fade.style.opacity=0},260)}}
+cool=Math.max(0,cool-dt);for(const p of portals){p.m.uniforms.time.value=t;p.l.intensity=30+7*Math.sin(t*5);const a=p.geo.attributes.position;for(let i=0;i<p.info.length;i++){const [b,r,k]=p.info[i],ang=b+t*(.5+k*.25);a.setXYZ(i,Math.cos(ang)*r,Math.sin(ang)*r*1.15,Math.sin(t*2+b)*.35)}a.needsUpdate=true;if(!cool&&Math.hypot(player.position.x-p.g.position.x,player.position.z-p.g.position.z)<.85){cool=3;fade.style.opacity=1;const dest=portals[(portals.indexOf(p)+1)%portals.length];setTimeout(()=>{if(p.life){player.position.set(...p.life.dest);hemi.color.setHex(p.life.color);try{localStorage.setItem('elsewhereChosenLife',p.life.title)}catch{}}else{player.position.set(dest.g.position.x,0,dest.g.position.z+2.5)}fade.style.opacity=0},260)}}
 target.copy(player.position).add(new T.Vector3(0,1.4,0));desired.copy(target).add(new T.Vector3(Math.sin(yaw)*4.4,1.15+Math.sin(pitch)*3,Math.cos(yaw)*4.4));desired.x=T.MathUtils.clamp(desired.x,-8.3,8.3);desired.z=T.MathUtils.clamp(desired.z,-37,37);camera.position.lerp(desired,1-Math.exp(-dt*12));camera.lookAt(target);composer.render()}requestAnimationFrame(tick);
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight)});
